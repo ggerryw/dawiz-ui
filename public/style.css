@@ -490,3 +490,63 @@ img.logo[data-team] { cursor: pointer; }
   .inj.head span:nth-child(2) { text-align: left; }
   .inj.head .iz { display: block; }
 }
+/* Drop/Pick page (droppick.html): status card, organizer panel, your team, the board, standings */
+.muted { color: var(--muted); }
+.dpstatus, .dporgc, .dpme { margin-bottom: 16px; }
+.dpline { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px; }
+.dpclock { font-size: 1.25rem; }
+.dpclock b { color: var(--accent); }
+.dpupd { display: flex; align-items: center; gap: 12px; font-size: .85rem; }
+.dpsec { margin-bottom: 18px; }
+.dphead { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 4px 10px; }
+.dphead h2 { margin: 0; font-size: 1.25rem; }
+.dphead h3 { margin: 0; font-size: 1.05rem; }
+.dphead.sub2 { margin-top: 4px; }
+.dpsel { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.dpsel.wide { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin: 10px 16px; }
+.dpsec select, #org select, #org input { font: inherit; font-size: 1rem; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--card); color: var(--text); max-width: 100%; }
+.dpsec button, #org button, #status button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--card); color: var(--text); }
+#org button.primary { background: var(--accent); border-color: var(--accent); color: var(--card); }
+#org button.danger { color: var(--worst); }
+#org button:disabled { opacity: .45; cursor: default; }
+.dporgc { border: 2px solid var(--accent); }
+.dporgc h3 { margin: 0; padding: 14px 16px 0; }
+.dporgc p { margin: 8px 16px; color: var(--muted); }
+.dprow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 16px 14px; }
+.dprow + .dprow { padding-top: 0; }
+.dpwhy { margin: 0 16px; min-height: 1.4em; font-weight: 600; }
+.dpwhy .bad, b.you { color: var(--worst); }
+.dporg { text-align: center; margin: 8px 0 0; }
+.linkbtn { font: inherit; font-size: .9rem; background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; }
+.dpdet { margin-bottom: 12px; }
+.dpdet summary { padding: 12px 16px; font-weight: 700; cursor: pointer; }
+.dpr { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 16px; border-top: 1px solid var(--line); }
+.dpr .rd { width: 2.2em; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.dpr .where { margin-left: auto; font-size: .85rem; }
+.dpp { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.dpp .pmeta { display: inline-flex; }
+.dpp .tp { color: var(--text); }
+.dpp.out b:first-child { text-decoration: line-through; text-decoration-color: var(--worst); }
+.dpround { margin-bottom: 12px; }
+.dprh { padding: 10px 16px; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: var(--head); }
+.dpm { display: grid; grid-template-columns: 1.8rem 6rem 1fr auto; align-items: center; gap: 4px 12px; padding: 10px 16px; border-top: 1px solid var(--line); }
+.dpm .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.dpm .what { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: baseline; }
+.dpm .what.muted { display: block; }
+.dpm .dl { font-size: .8rem; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+.dpm .src { grid-column: 2; font-size: .85rem; }
+.dpm .tps { white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
+.dpm .up { color: var(--best); font-weight: 700; } /* points gained: green, like points scored */
+.dpm .down { color: var(--worst); font-weight: 700; }
+.dpm.now { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.dpm.wait { opacity: .7; }
+@media (max-width: 600px) {
+  .dpm { grid-template-columns: 1.4rem 1fr auto; }
+  .dpm .what { grid-column: 2 / -1; grid-row: 2; }
+  .dpm .tps { grid-column: 3; grid-row: 1; }
+  .dpupd { font-size: .9rem; }
+  /* nothing below ~14px on phones */
+  .dpm .dl, .dprh, .dpr .where, .dpm .src { font-size: .85rem; }
+}

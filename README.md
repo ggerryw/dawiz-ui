@@ -2,7 +2,7 @@
 
 Standings page for a 12-team NHL pool. One NHL point = one pool point. Skaters only, no goalies, no other scoring.
 
-Each owner has 16 active players (one per draft round) and 8 bench players. Bench players are shown but never count toward totals.
+Each owner has 16 active players (one per draft round) and 8 bench players (9 after the midseason drop/pick for an owner whose round 3 pick came from the general list). Bench players are shown but never count toward totals.
 
 - Live site: https://dawiz-ui.netlify.app
 - Repo: https://github.com/luketorti/dawiz-ui
@@ -20,6 +20,7 @@ Each owner has 16 active players (one per draft round) and 8 bench players. Benc
 - **Who's Hot** (in More, under Charts): points each owner's team scored over the last 14 days, against what their usual (season) pace would have scored in the same games. Served by `netlify/functions/hot.mjs`.
 - **The Money** (in More, under Pool): what each owner has won so far, ranked by total, like the pool's money sheet. Everyone puts in $40; the pots are Half-Way Point ($25 / $15 for 1st / 2nd on the day the league reaches half its games), Regular Season ($100 / $60 / $30 / $10), Round Money and Playoff Money ($60 / $42 / $18, from the separate playoff pool, not built yet). Half-Way and Regular Season show what they would pay if it ended today, in italics, until their date passes. Served by `netlify/functions/money.mjs`.
 - **Injury** (in More, under Draft): drafted and bench players on the NHL injury list, with status, injury, estimated return, a short note and their owners. Served by `netlify/functions/injuries.mjs`, from ESPN's injury report (the NHL's API doesn't have one).
+- **Drop/Pick** (in More, under Draft): the midseason drop/pick, run live (see Midseason drop/pick below). Everyone follows on a phone or laptop: whose turn it is, the order of each round, every drop and pick with the owner's points before and after, standings, and (after choosing their name) their own team, bench, position counts and the players they can pick in their next round. The organizer enters each choice. Served by `netlify/functions/droppick.mjs`; the rules live in `public/droppick-core.mjs`, which the page and the function both use.
 - **Rules** (in More, under Pool): the pool's rules and the playoff pool rules, as on the old site.
 
 Menu: phones show Standings and Overnight as tabs plus a More menu with everything else, in groups that open one at a time; wide screens also show Teams as a tab.
@@ -34,6 +35,7 @@ Round money: in each draft round, the active players with at least 1 point are r
 - `data/` holds the two spreadsheets you edit by hand. `data/teamFeed.csv` is the source of truth for who owns whom. `data/bibleFeed.csv` lists every player with their draft price and position, and is the source of truth for both. A drafted player listed at $0.00 is a "freebie" priced by draft position: (owners × 16 + 1 − pick) / 100.
 - `scripts/build-bible.mjs` turns the bible into `netlify/lib/bible.json`; `scripts/build-rosters.mjs` turns `data/teamFeed.csv` into `netlify/functions/rosters.json`, using bible positions.
 - `server.mjs` is a local stand-in for Netlify, for testing only.
+- The drop/pick stores its event in Netlify Blobs (two values: the starting snapshot and the list of choices), with strong consistency so every phone sees a choice at once.
 
 ## When the feeds change
 
@@ -41,17 +43,32 @@ The two files in `data/` only change in two situations. Everything else (stats, 
 
 ### 1. Midseason drop/pick (some owners' teams change)
 
-Only `data/teamFeed.csv` changes. The bible stays the same unless players were added to it.
+The event runs on the Drop/Pick page (rule 8 on the Rules page). All numbers are season totals frozen at the halfway date (`HALFWAY` in `netlify/functions/money.mjs`: 672 of 1,344 games, Jan 3, 2027).
 
-Before rebuilding the rosters, freeze the Half-Way Point winners in `HALFWAY_PAID` in `netlify/functions/money.mjs` (it is otherwise computed with the current rosters, which would be the new ones).
+**How it works**
+- Round 1 goes from the lowest owner up by the halfway standings (rule 9). Rounds 2 and 3 are re-sorted the same way by the totals after the previous round. Passing round 1 means sitting out round 2.
+- Rounds 1 and 2: the pick comes off the owner's own bench. Round 3: any bench player, or anyone not on an active roster priced at $2.50 or less.
+- Nobody can pick a player on an active roster or a player who was dropped (the Phil Ross Rule). Every team keeps at least 2 each of C, L, R and D.
+- A new player brings all his season points and takes the dropped player's round slot (and that round's money). A pick off the owner's own bench swaps places with the dropped player; otherwise the dropped player goes into a 9th bench spot (B9). So every player who was ever on a team stays listed, which the playoff pool needs.
 
-1. Edit `data/teamFeed.csv`.
-2. Rebuild the rosters (**not** the draft, which must stay a record of the original draft):
+**Before the event**
+1. In Netlify (Site configuration → Environment variables) set `DROPPICK_KEY` to the organizer's password. Without it nobody can enter choices.
+2. Publish the site with the Drop/Pick page (one deploy). Try it on a deploy preview first: start an event, enter a few choices, then delete it ("Delete the event…").
+3. After the halfway date, note the Half-Way Point winners from The Money (still correct, since rosters haven't changed yet).
+
+**On the night**
+1. Open Drop/Pick, click "Organizer" at the bottom and enter the password. Start the drop/pick (stats as of the halfway date).
+2. Enter each choice as it's announced; the form only lists legal drops and picks and refuses moves that break the position rule. "Undo last entry" fixes a mistake. Everyone else's page checks for new choices every 20 seconds while it's on screen (the one exception to the no-auto-refresh rule; it stops when the event ends).
+3. When the last choice is in, download `teamFeed.csv` and `droppick.json` from the organizer panel.
+
+**Afterwards** (one deploy)
+1. Freeze the Half-Way Point winners in `HALFWAY_PAID` in `netlify/functions/money.mjs` (it is otherwise computed with the current rosters, which would be the new ones).
+2. Replace `data/teamFeed.csv` with the downloaded one and put `droppick.json` in `public/` (the permanent record: the page shows it once the live event is deleted).
+3. Rebuild the rosters (**not** the draft, which must stay a record of the original draft):
    ```bash
    node scripts/build-rosters.mjs
    ```
-3. Check it locally with `node server.mjs`.
-4. Commit, push and publish (see Deploy).
+4. Check it locally with `node server.mjs`, then commit, push and publish (see Deploy). Then delete the live event on the Drop/Pick page, so it shows the record.
 
 ### 2. New year (new bible, new draft, new teams)
 
@@ -75,7 +92,7 @@ The season is worked out from today's date (it switches on September 1), and the
 `teamFeed.csv`:
 - Row 2: owner names, one per column, in round-1 pick order.
 - Rows labelled `1`–`16`: the active player in that draft round for each owner.
-- Rows labelled `B1`–`B8`: bench players, in display order.
+- Rows labelled `B1`–`B8`: bench players, in display order. After the drop/pick there may be a `B9` row (round 3 drops), blank for owners who didn't use it.
 - IDs are NHL player IDs without the leading `84` (sheet `78402` = API `8478402`).
 
 `bibleFeed.csv`: header `NHL ID,Full Name,Cost,Pos`, one row per player, IDs without the leading `84`.
@@ -88,7 +105,7 @@ Player names come from the NHL API (the build script looks them up). Positions a
 
 ## Run locally
 
-Requires Node 20 or newer (the functions import JSON files with `with { type: "json" }`). No install step.
+Requires Node 22 or newer (the functions import JSON files with `with { type: "json" }`). No install step: `package.json` only lists `@netlify/blobs`, the drop/pick's storage on Netlify, which Netlify installs itself. Locally the drop/pick keeps its state in `.netlify/droppick-*.json` instead, and the organizer password is `local`.
 
 ```bash
 node server.mjs
@@ -110,7 +127,7 @@ Auto-publish is turned off. Pushing to GitHub does not change the live site; pub
   - One page at a time, not all at once: the API rate-limits bursts (HTTP 429), and `getJson()` retries a few times when that happens.
   - Filtering by player id (`playerId in (...)`) is quick. Filtering on a stat such as `points>=1` is very slow on the NHL's side (1-2 s a page), so Overnight fetches everything and filters in code instead.
   - Paging means several requests per page load: about 1 s uncached for the whole league, 0.3-0.4 s for just the pool's players. The NHL's own cache (up to 5 minutes) makes repeat loads faster.
-- **No auto-refresh.** Each page fetches its data once when opened; reload to update. A tab left open from before a deploy keeps running the old code until reloaded.
+- **No auto-refresh.** Each page fetches its data once when opened; reload to update. The one exception is the Drop/Pick page while an event is live (a small check every 20 seconds, only while the page is on screen, about 2 credits for a 2-hour event). A tab left open from before a deploy keeps running the old code until reloaded.
 - **"Playing Tonight" / game pills** use the NHL schedule for today (Eastern date) and count every game today, played or not. Postponed games are ignored.
 - **Netlify badge.** Netlify adds its own "Powered by Netlify" badge and script to every page; it is not in this repo and can't be removed from the code.
 - **No automated tests.** To sanity-check after changes: run it locally, and confirm the points of owned players on Overnight add up to the Standings "Last Night" TP column.

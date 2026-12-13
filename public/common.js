@@ -16,6 +16,7 @@ const TABS = [
   ["/team.html", "Teams", "wide"],
   ["/overnight.html", "Overnight", "tab"],
   ["/draft.html", "Draft", "more", "Draft"],
+  ["/droppick.html", "Drop/Pick", "more", "Draft"],
   ["/undrafted.html", "Undrafted", "more", "Draft"],
   ["/benches.html", "Benches", "more", "Draft"],
   ["/injury.html", "Injury", "more", "Draft"],

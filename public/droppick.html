@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DaWiz · Drop/Pick</title>
+<script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <nav class="nav" id="nav"></nav>
+  <header style="align-items:center">
+    <h1>Drop/Pick</h1>
+    <div class="sub" id="sub"></div>
+  </header>
+  <div id="status" class="card dpstatus"><div class="empty">Loading…</div></div>
+  <div id="org"></div>
+  <section class="dpsec" id="mesec" hidden>
+    <div class="dphead"><h2>Your team</h2>
+      <label class="dpsel">Owner <select id="me"></select></label></div>
+    <div id="mine"></div>
+  </section>
+  <section class="dpsec" id="boardsec" hidden>
+    <div class="dphead"><h2>The board</h2></div>
+    <div id="board"></div>
+  </section>
+  <section class="dpsec" id="standsec" hidden>
+    <div class="dphead"><h2>Standings</h2><span class="sub">Halfway points, frozen</span></div>
+    <div class="card" id="stand"></div>
+  </section>
+  <p class="dporg"><button class="linkbtn" id="orgbtn">Organizer</button></p>
+</main>
+<script src="/common.js"></script>
+<script type="module">
+// Live midseason drop/pick (rule 8 on the Rules page). Everyone follows on a phone or laptop: the board, the order,
+// and their own team with the picks open to them. The organizer (password = DROPPICK_KEY on Netlify) enters each choice.
+// All numbers are season totals frozen at the halfway date (the event's starting snapshot), as in the old sheet.
+// While the event is live the page checks for new choices every 20 seconds, only while it's on screen, and stops when
+// the event ends: the one agreed exception to the site's no-auto-refresh rule (about 2 of the free 300 monthly
+// credits for a 2-hour event). After the event, public/droppick.json is the permanent record and is shown instead.
+import { ROUNDS, POSITIONS, replay, counts, eligiblePicks, check, teamFeed } from "/droppick-core.mjs";
+
+const POLL_MS = 20000;
+let start = null, log = null, state = null, frozen = false, timer;
+let key = sessionStorage.getItem("dpKey") ?? "";
+const pts = (id) => state.stat(id).tp;
+const fmtDate = (d) => new Date(`${d}T12:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `${n}` : "±0");
+
+// "Ryan O'Reilly C · NSH · 33"
+const pl = (id, cls = "") => {
+  const s = state.stat(id);
+  return `<span class="dpp ${cls}"><b>${esc(s.name)}</b> <span class="pmeta">${s.pos}${s.team ? ` · ${logo(s.team)}${s.team}` : ""} · <b class="tp">${s.tp}</b></span></span>`;
+};
+
+// ---------- loading and polling ----------
+async function getJson(url, opts) {
+  const r = await fetch(url, opts);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok && !(d.status === "none")) throw Object.assign(new Error(d.error ?? `Error ${r.status}`), { data: d });
+  return d;
+}
+
+async function refresh() {
+  clearTimeout(timer);
+  try {
+    const d = await getJson("/api/droppick");
+    if (d.status === "none") {
+      // No live event: show the record of the last one if it's been saved to the site.
+      const rec = await fetch("/droppick.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (rec) { start = rec.start; log = { v: -1, entries: rec.entries }; frozen = true; return draw(); }
+      start = log = state = null;
+      return drawNone(d.halfway);
+    }
+    frozen = false;
+    if (!start || start.id !== d.id) start = await getJson("/api/droppick?part=start");
+    const changed = !log || log.v !== d.v || log.id !== d.id;
+    log = { id: d.id, v: d.v, entries: d.entries, status: d.status };
+    $("#updated") && ($("#updated").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }));
+    if (changed) draw();
+  } catch (e) {
+    $("#status").innerHTML = `<div class="empty" style="color:var(--worst)">Couldn't load the drop/pick. ${esc(e.message)}</div>`;
+  }
+  schedule();
+}
+function schedule() {
+  clearTimeout(timer);
+  if (log?.status === "live" && !frozen && document.visibilityState === "visible") timer = setTimeout(refresh, POLL_MS);
+}
+document.addEventListener("visibilitychange", () => (document.visibilityState === "visible" && log?.status === "live" ? refresh() : clearTimeout(timer)));
+
+// ---------- organizer ----------
+async function post(body) {
+  try {
+    const d = await getJson("/api/droppick", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, ...body }) });
+    return d;
+  } catch (e) {
+    if (e.data?.v !== undefined) { log = null; await refresh(); }
+    if (/password/i.test(e.message)) { key = ""; sessionStorage.removeItem("dpKey"); }
+    alert(e.message);
+    return null;
+  }
+}
+$("#orgbtn").addEventListener("click", () => {
+  if (key) { key = ""; sessionStorage.removeItem("dpKey"); }
+  else key = prompt("Organizer password") ?? "";
+  if (key) sessionStorage.setItem("dpKey", key);
+  start ? draw() : refresh();
+});
+
+function drawOrg() {
+  const el = $("#org");
+  $("#orgbtn").textContent = key ? "Leave organizer mode" : "Organizer";
+  if (!key || frozen) return (el.innerHTML = "");
+  const tools = `<div class="dprow"><button id="undo" ${log?.entries.length ? "" : "disabled"}>Undo last entry</button>
+    <button id="reset" class="danger">Delete the event…</button></div>`;
+  if (!start) {
+    el.innerHTML = `<div class="card dporgc"><h3>Organizer: start the drop/pick</h3>
+      <p>This freezes every player's season totals as of the date below (normally the halfway date) and opens the board.</p>
+      <div class="dprow"><label class="dpsel">Stats as of <input type="date" id="asof"></label><button id="go" class="primary">Start the drop/pick</button></div></div>`;
+    $("#go").onclick = async () => { if (await post({ action: "start", asOf: $("#asof").value })) { log = null; refresh(); } };
+    return;
+  }
+  if (!state.turn) {
+    el.innerHTML = `<div class="card dporgc"><h3>Organizer: finished</h3>
+      <p>Download both files and give them to whoever updates the site: <code>teamFeed.csv</code> replaces <code>data/teamFeed.csv</code>,
+      and <code>droppick.json</code> goes in <code>public/</code> as the permanent record (see the README).</p>
+      <div class="dprow"><button id="csv" class="primary">Download teamFeed.csv</button><button id="rec" class="primary">Download droppick.json</button></div>${tools}</div>`;
+    const dl = (name, text, type) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); };
+    $("#csv").onclick = () => dl("teamFeed.csv", teamFeed(start, state), "text/csv");
+    $("#rec").onclick = () => dl("droppick.json", JSON.stringify({ start, entries: log.entries }), "application/json");
+  } else {
+    const { owner, round } = state.turn;
+    const drops = [...state.teams.get(owner).players].sort((a, b) => pts(a.id) - pts(b.id));
+    const picks = eligiblePicks(start, state, owner, round);
+    const opt = (id, extra) => { const s = state.stat(id); return `<option value="${id}">${esc(s.name)} · ${s.pos} · ${s.tp} pts${extra}</option>`; };
+    el.innerHTML = `<div class="card dporgc"><h3>Organizer: ${esc(owner)}, round ${round}</h3>
+      <label class="dpsel wide">Drop <select id="drop"><option value="">Choose the player to drop…</option>${drops.map((p) => opt(p.id, ` · Rd ${p.round}`)).join("")}</select></label>
+      <label class="dpsel wide">Pick <select id="pick"><option value="">Choose the player to pick…</option>${picks.map((p) => opt(p.id, p.where === "bench" ? " · own bench" : p.where === "pool" ? "" : ` · ${p.where}`)).join("")}</select></label>
+      <div id="why" class="dpwhy"></div>
+      <div class="dprow"><button id="enter" class="primary" disabled>Enter choice</button><button id="pass">${esc(owner)} passes</button></div>${tools}</div>`;
+    const entry = () => ({ round, owner, drop: Number($("#drop").value), pick: Number($("#pick").value) });
+    const vet = () => {
+      const ready = $("#drop").value && $("#pick").value;
+      const why = ready ? check(start, state, entry()) : "";
+      const e = entry();
+      $("#why").innerHTML = why ? `<span class="bad">${esc(why)}</span>` : ready ? `OK: ${esc(owner)} ${signed(pts(e.pick) - pts(e.drop))} points` : "";
+      $("#enter").disabled = !ready || !!why;
+    };
+    $("#drop").onchange = $("#pick").onchange = vet;
+    $("#enter").onclick = async () => {
+      const e = entry();
+      if (!confirm(`${owner} drops ${state.stat(e.drop).name} and picks ${state.stat(e.pick).name}?`)) return;
+      const d = await post({ action: "enter", v: log.v, entry: e });
+      if (d) { log = null; refresh(); }
+    };
+    $("#pass").onclick = async () => {
+      if (!confirm(round === 1 ? `${owner} passes round 1 (and so sits out round 2)?` : `${owner} passes round ${round}?`)) return;
+      const d = await post({ action: "enter", v: log.v, entry: { round, owner, pass: true } });
+      if (d) { log = null; refresh(); }
+    };
+  }
+  $("#undo").onclick = async () => {
+    const last = state.rows.at(-1);
+    if (!last || !confirm(`Undo ${last.owner}'s round ${last.round} entry?`)) return;
+    const d = await post({ action: "undo", v: log.v });
+    if (d) { log = null; refresh(); }
+  };
+  $("#reset").onclick = async () => {
+    if (prompt("This deletes the whole event, every entry included. Type RESET to confirm.") !== "RESET") return;
+    if (await post({ action: "reset", confirm: "RESET" })) { start = log = state = null; refresh(); }
+  };
+}
+
+// ---------- drawing ----------
+function drawNone(halfway) {
+  $("#sub").textContent = "";
+  $("#status").innerHTML = `<div class="dpline"><div><b>The drop/pick hasn't started.</b>
+    <div class="muted">It uses the standings at the halfway point${halfway ? ` (${fmtDate(halfway)})` : ""}. Reload this page when it starts.</div></div>
+    <button id="again">Check again</button></div>`;
+  $("#again").onclick = refresh;
+  for (const s of ["#mesec", "#boardsec", "#standsec"]) $(s).hidden = true;
+  drawOrg();
+  if ($("#asof") && halfway) $("#asof").value = halfway;
+}
+
+function draw() {
+  state = replay(start, log.entries);
+  $("#sub").textContent = `Stats as of ${fmtDate(start.asOf)}`;
+  drawStatus();
+  drawOrg();
+  drawMine();
+  drawBoard();
+  drawStandings();
+  for (const s of ["#mesec", "#boardsec", "#standsec"]) $(s).hidden = false;
+}
+
+function drawStatus() {
+  const t = state.turn;
+  if (!t) {
+    $("#status").innerHTML = `<div class="dpline"><div><b>The drop/pick is finished.</b>
+      <div class="muted">${frozen ? "This is the record of the event." : "The new teams go on the site once the organizer publishes them."}</div></div></div>`;
+    return;
+  }
+  const order = state.rounds[t.round - 1].order;
+  const next = order.slice(order.indexOf(t.owner) + 1, order.indexOf(t.owner) + 3);
+  $("#status").innerHTML = `<div class="dpline"><div><div class="muted">Round ${t.round} of ${ROUNDS} · Choice ${order.indexOf(t.owner) + 1} of ${order.length}</div>
+      <div class="dpclock">On the clock: <b>${esc(t.owner)}</b></div>
+      ${next.length ? `<div class="muted">Next: ${next.map(esc).join(", ")}</div>` : ""}</div>
+    <div class="dpupd"><button id="now">Refresh</button><div class="muted">Updated <span id="updated">${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}</span><br>Checks every 20 s</div></div></div>`;
+  $("#now").onclick = refresh;
+}
+
+// One owner's view: totals, when they choose next, positions, roster, bench and the picks open to them.
+function drawMine() {
+  const owners = start.owners.map((o) => o.owner);
+  let me = localStorage.getItem("dpOwner");
+  if (!owners.includes(me)) me = "";
+  $("#me").innerHTML = `<option value="">Choose…</option>` + [...owners].sort().map((o) => `<option${o === me ? " selected" : ""}>${esc(o)}</option>`).join("");
+  $("#me").onchange = () => { localStorage.setItem("dpOwner", $("#me").value); drawMine(); };
+  if (!me) return ($("#mine").innerHTML = `<div class="card"><div class="empty">Choose your name to see your team and the players you can pick.</div></div>`);
+
+  const team = state.teams.get(me);
+  const st = state.standings.find((s) => s.owner === me);
+  const place = state.standings.indexOf(st) + 1;
+  const c = counts(state, me);
+  const t = state.turn;
+  const passedR1 = state.rows.some((r) => r.owner === me && r.round === 1 && r.pass);
+  const choseNow = t && state.rows.some((r) => r.owner === me && r.round === t.round);
+  let when = "Your choices are done.";
+  if (t) {
+    const order = state.rounds[t.round - 1].order;
+    const at = order.indexOf(me), now = order.indexOf(t.owner);
+    if (t.owner === me) when = `<b class="you">You're on the clock (round ${t.round}).</b>`;
+    else if (at > now) when = `You choose ${at - now === 1 ? "next" : `in ${at - now} turns`} in round ${t.round}.`;
+    else if (passedR1 && t.round <= 2) when = "You passed round 1, so you sit out round 2. You're in round 3.";
+    else if (t.round < ROUNDS) when = `You're in round ${t.round + 1}; its order is set when round ${t.round} ends.`;
+  }
+  const mine = new Set(state.rows.filter((r) => r.owner === me && !r.pass).map((r) => r.pick));
+  const myDrops = new Set(state.rows.filter((r) => r.owner === me && !r.pass).map((r) => r.drop));
+  const roster = [...team.players].map((p) => `<div class="dpr"><span class="rd">${p.round}</span>${pl(p.id)}${mine.has(p.id) ? `<span class="chip">New</span>` : ""}</div>`).join("");
+  const benchNote = (id) => {
+    if (myDrops.has(id)) return `<span class="chip bench">Dropped</span>`;
+    const taken = [...state.teams.values()].find((o) => o.players.some((p) => p.id === id));
+    if (taken) return `<span class="chip bench">${taken.owner === me ? "Picked" : `Taken: ${esc(taken.owner)}`}</span>`;
+    if (state.dropped.has(id)) return `<span class="chip bench">Dropped by ${esc(state.dropped.get(id))}</span>`;
+    return "";
+  };
+  const bench = team.bench.map((id, i) => `<div class="dpr"><span class="rd">B${i + 1}</span>${pl(id)}${benchNote(id)}</div>`).join("");
+  // Picks open to this owner in the round they choose in next (round 3 = the general list too).
+  const myRound = !t ? null : passedR1 && t.round <= 2 ? 3 : choseNow ? (t.round < ROUNDS ? t.round + 1 : null) : t.round;
+  let picks = "";
+  if (myRound) {
+    const list = eligiblePicks(start, state, me, myRound);
+    const posSel = sessionStorage.getItem("dpPos") ?? "";
+    const shown = list.filter((p) => !posSel || state.stat(p.id).pos === posSel).slice(0, 25);
+    picks = `<div class="dphead sub2"><h3>Picks open to you in round ${myRound}</h3>
+        <label class="dpsel">Position <select id="pos"><option value="">All</option>${POSITIONS.map((p) => `<option${p === posSel ? " selected" : ""}>${p}</option>`).join("")}</select></label></div>
+      <div class="card">${shown.length ? shown.map((p) => `<div class="dpr">${pl(p.id)}<span class="muted where">${p.where === "bench" ? "Your bench" : p.where === "pool" ? `$${(state.stat(p.id).cost ?? 0).toFixed(2)}` : esc(p.where)}</span></div>`).join("")
+        : `<div class="empty">Nobody${posSel ? ` at ${posSel}` : ""}.</div>`}
+      ${list.length > 25 ? `<div class="empty">Best 25 of ${list.length} shown. Positions must stay at 2 or more each.</div>` : ""}</div>`;
+  }
+  $("#mine").innerHTML = `<div class="card dpme">
+      <div class="dpline"><div><div class="dpclock"><b>${esc(me)}</b> · ${st.tp} pts <span class="muted">(${signed(st.tp - st.start)} from ${st.start})</span></div>
+        <div class="muted">${place}${["st", "nd", "rd"][place - 1] ?? "th"} of ${owners.length} · ${POSITIONS.map((p) => `${p} ${c[p]}`).join(" · ")}</div>
+        <div>${when}</div></div></div></div>
+    ${picks}
+    <details class="card dpdet"><summary>Active roster (16)</summary>${roster}</details>
+    <details class="card dpdet"><summary>Bench (${team.bench.length})</summary>${bench}</details>`;
+  $("#pos") && ($("#pos").onchange = () => { sessionStorage.setItem("dpPos", $("#pos").value); drawMine(); });
+}
+
+function drawBoard() {
+  const t = state.turn;
+  const html = [];
+  for (let round = 1; round <= ROUNDS; round++) {
+    const r = state.rounds[round - 1];
+    if (!r) {
+      html.push(`<div class="card dpround"><div class="dprh">Round ${round}</div><div class="empty">The order is set when round ${round - 1} ends: lowest total first.</div></div>`);
+      continue;
+    }
+    const rows = r.order.map((owner, i) => {
+      const m = state.rows.find((x) => x.round === round && x.owner === owner);
+      const head = `<span class="n">${i + 1}</span><b class="who">${esc(owner)}</b>`;
+      if (!m) {
+        const now = t && t.round === round && t.owner === owner;
+        return `<div class="dpm${now ? " now" : " wait"}">${head}<span class="what muted">${now ? "<b>On the clock</b>" : "Waiting"}</span></div>`;
+      }
+      if (m.pass) return `<div class="dpm">${head}<span class="what muted">Passed${round === 1 ? " (sits out round 2)" : ""}</span><span class="tps">${m.before}</span></div>`;
+      return `<div class="dpm">${head}<span class="what"><span class="dl">Drop</span>${pl(m.drop, "out")}<span class="dl">Pick</span>${pl(m.pick)}<span class="muted src">${m.fromBench ? "off the bench" : "general list"} · Rd ${m.slot}</span></span>
+        <span class="tps">${m.before} → <b>${m.after}</b> <span class="${m.after >= m.before ? "up" : "down"}">${signed(m.after - m.before)}</span></span></div>`;
+    }).join("");
+    html.push(`<div class="card dpround"><div class="dprh">Round ${round}${round === 2 ? " · own bench" : round === 1 ? " · own bench" : " · bench or general list"}</div>${rows}</div>`);
+  }
+  $("#board").innerHTML = html.join("");
+}
+
+function drawStandings() {
+  $("#stand").innerHTML = `<table><thead><tr><th></th><th style="text-align:left">Owner</th><th>Halfway</th><th>Now</th><th>Gain</th></tr></thead><tbody>${
+    state.standings.map((s, i) => `<tr class="row"><td class="rank">${i + 1}</td><td class="name">${esc(s.owner)}</td><td>${s.start}</td><td class="tp">${s.tp}</td><td>${signed(s.tp - s.start)}</td></tr>`).join("")
+  }</tbody></table>`;
+}
+
+refresh();
+</script>
+</body>
+</html>
