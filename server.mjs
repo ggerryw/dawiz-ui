@@ -8,15 +8,21 @@ import hot from "./netlify/functions/hot.mjs";
 import nhlteam from "./netlify/functions/nhlteam.mjs";
 import money from "./netlify/functions/money.mjs";
 import injuries from "./netlify/functions/injuries.mjs";
+import droppick from "./netlify/functions/droppick.mjs";
 
-const api = { "/api/standings": standings, "/api/overnight": overnight, "/api/undrafted": undrafted, "/api/hot": hot, "/api/nhlteam": nhlteam, "/api/money": money, "/api/injuries": injuries };
-const types = { html: "text/html", css: "text/css", js: "text/javascript", json: "application/json", png: "image/png" };
+// Organizer password for the drop/pick page when testing locally (Netlify uses the DROPPICK_KEY environment variable).
+process.env.DROPPICK_KEY ??= "local";
+
+const api = { "/api/standings": standings, "/api/overnight": overnight, "/api/undrafted": undrafted, "/api/hot": hot, "/api/nhlteam": nhlteam, "/api/money": money, "/api/injuries": injuries, "/api/droppick": droppick };
+const types = { html: "text/html", css: "text/css", js: "text/javascript", mjs: "text/javascript", json: "application/json", png: "image/png" };
 
 createServer(async (req, res) => {
   const path = req.url.split("?")[0];
   if (api[path]) {
     try {
-      const r = await api[path](new Request(`http://localhost${req.url}`)); // like Netlify: the request, for ?query
+      // Like Netlify: the request, for ?query and (drop/pick organizer) a POST body.
+      const body = req.method === "POST" ? Buffer.concat(await Array.fromAsync(req)) : undefined;
+      const r = await api[path](new Request(`http://localhost${req.url}`, { method: req.method, headers: req.headers, body }));
       res.writeHead(r.status, { "content-type": "application/json" });
       return res.end(await r.text());
     } catch (e) {

@@ -13,7 +13,7 @@ const ENTRY = 40;
 const HALF_PAY = [25, 15];
 const SEASON_PAY = [100, 60, 30, 10];
 // 2026-27: 1344 games, half (672) reached on Jan 3. Re-check every season (the schedule script is in the notes).
-const HALFWAY = "2027-01-03";
+export const HALFWAY = "2027-01-03";
 // Halfway is computed from game dates with the CURRENT rosters, so it goes wrong once rosters.json changes at the
 // midseason drop/pick. Before that, freeze the winners here, e.g. { Phil: 25, Matt: 15 }.
 const HALFWAY_PAID = null;

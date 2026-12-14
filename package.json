@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "DaWiz. No build step: Netlify only installs this for the drop/pick function's storage (Netlify Blobs).",
+  "dependencies": {
+    "@netlify/blobs": "^11.1.13"
+  }
+}
