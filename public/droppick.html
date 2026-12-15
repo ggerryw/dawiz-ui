@@ -240,12 +240,21 @@ function drawMine() {
   const mine = new Set(state.rows.filter((r) => r.owner === me && !r.pass).map((r) => r.pick));
   const myDrops = new Set(state.rows.filter((r) => r.owner === me && !r.pass).map((r) => r.drop));
   const roster = [...team.players].map((p) => `<div class="dpr"><span class="rd">${p.round}</span>${pl(p.id)}${mine.has(p.id) ? `<span class="chip">New</span>` : ""}</div>`).join("");
+  // How many owners have him on their bench, and who else: a player only you have can wait for a later round, one on
+  // many benches will probably be gone.
+  const times = (id) => {
+    const on = [...state.teams.values()].filter((o) => o.bench.includes(id)).map((o) => o.owner);
+    const others = on.filter((o) => o !== me).sort();
+    if (!on.length) return "";
+    if (!others.length) return `<b>Only on your bench</b>`;
+    return `<b>Times Picked: ${on.length}</b> (${on.length > others.length ? "you, " : ""}${others.map(esc).join(", ")})`;
+  };
   const benchNote = (id) => {
     if (myDrops.has(id)) return `<span class="chip bench">Dropped</span>`;
     const taken = [...state.teams.values()].find((o) => o.players.some((p) => p.id === id));
     if (taken) return `<span class="chip bench">${taken.owner === me ? "Picked" : `Taken: ${esc(taken.owner)}`}</span>`;
     if (state.dropped.has(id)) return `<span class="chip bench">Dropped by ${esc(state.dropped.get(id))}</span>`;
-    return "";
+    return `<span class="muted where">${times(id)}</span>`;
   };
   const bench = team.bench.map((id, i) => `<div class="dpr"><span class="rd">B${i + 1}</span>${pl(id)}${benchNote(id)}</div>`).join("");
   // Picks open to this owner in the round they choose in next (round 3 = the general list too).
@@ -257,7 +266,7 @@ function drawMine() {
     const shown = list.filter((p) => !posSel || state.stat(p.id).pos === posSel).slice(0, 25);
     picks = `<div class="dphead sub2"><h3>Picks open to you in round ${myRound}</h3>
         <label class="dpsel">Position <select id="pos"><option value="">All</option>${POSITIONS.map((p) => `<option${p === posSel ? " selected" : ""}>${p}</option>`).join("")}</select></label></div>
-      <div class="card">${shown.length ? shown.map((p) => `<div class="dpr">${pl(p.id)}<span class="muted where">${p.where === "bench" ? "Your bench" : p.where === "pool" ? `$${(state.stat(p.id).cost ?? 0).toFixed(2)}` : esc(p.where)}</span></div>`).join("")
+      <div class="card">${shown.length ? shown.map((p) => `<div class="dpr">${pl(p.id)}<span class="muted where">${times(p.id) || `$${(state.stat(p.id).cost ?? 0).toFixed(2)}`}</span></div>`).join("")
         : `<div class="empty">Nobody${posSel ? ` at ${posSel}` : ""}.</div>`}
       ${list.length > 25 ? `<div class="empty">Best 25 of ${list.length} shown. Positions must stay at 2 or more each.</div>` : ""}</div>`;
   }

@@ -547,6 +547,7 @@ img.logo[data-team] { cursor: pointer; }
   .dpm .what { grid-column: 2 / -1; grid-row: 2; }
   .dpm .tps { grid-column: 3; grid-row: 1; }
   .dpupd { font-size: .9rem; }
+  .dpr .where { flex-basis: 100%; margin-left: 0; } /* bench counts: a line of their own under the name */
   /* nothing below ~14px on phones */
   .dpm .dl, .dprh, .dpr .where, .dpm .src { font-size: .85rem; }
 }
