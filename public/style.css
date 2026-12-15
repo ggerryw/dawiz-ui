@@ -518,6 +518,14 @@ img.logo[data-team] { cursor: pointer; }
 .dprow + .dprow { padding-top: 0; }
 .dpwhy { margin: 0 16px; min-height: 1.4em; font-weight: 600; }
 .dpwhy .bad, b.you { color: var(--worst); }
+.dpsel.wide select { padding: 4px; flex: 1; }
+@media (min-width: 800px) { .dpcols { display: grid; grid-template-columns: 1fr 1fr; } }
+.dpsel.wide option { padding: 5px 8px; border-radius: 6px; }
+.dpover { max-width: min(26rem, calc(100vw - 32px)); box-sizing: border-box; padding: 22px 24px; text-align: center; border: 2px solid var(--accent); border-radius: 16px;
+  background: var(--card); color: var(--text); }
+.dpover::backdrop { background: rgb(0 0 0 / .55); }
+.dpover h2 { margin: 0 0 8px; color: var(--accent); }
+.dpover button { font: inherit; font-weight: 600; margin-top: 8px; padding: 10px 28px; border: 0; border-radius: 10px; background: var(--accent); color: var(--card); cursor: pointer; }
 .dporg { text-align: center; margin: 8px 0 0; }
 .linkbtn { font: inherit; font-size: .9rem; background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; }
 .dpdet { margin-bottom: 12px; }

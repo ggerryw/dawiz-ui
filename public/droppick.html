@@ -29,6 +29,8 @@
     <div class="dphead"><h2>Standings</h2><span class="sub">Halfway points, frozen</span></div>
     <div class="card" id="stand"></div>
   </section>
+  <dialog id="over" class="dpover" aria-labelledby="overh"><h2 id="overh">The drop/pick is over!</h2><div id="overtext"></div>
+    <form method="dialog"><button autofocus>Close</button></form></dialog>
   <p class="dporg"><button class="linkbtn" id="orgbtn">Organizer</button></p>
 </main>
 <script src="/common.js"></script>
@@ -135,9 +137,15 @@ function drawOrg() {
     const drops = [...state.teams.get(owner).players].sort((a, b) => pts(a.id) - pts(b.id));
     const picks = eligiblePicks(start, state, owner, round);
     const opt = (id, extra) => { const s = state.stat(id); return `<option value="${id}">${esc(s.name)} · ${s.pos} · ${s.tp} pts${extra}</option>`; };
+    // Lists that stay open (size), not pop-up menus: a long menu opened over the pointer, so letting go of the mouse
+    // chose whoever happened to be under it. Accents don't matter when searching.
+    const plain = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const pickOpts = (q) => picks.filter((p) => plain(state.stat(p.id).name).includes(plain(q.trim())))
+      .map((p) => opt(p.id, p.where === "bench" ? " · own bench" : p.where === "pool" ? "" : ` · ${p.where}`)).join("");
     el.innerHTML = `<div class="card dporgc"><h3>Organizer: ${esc(owner)}, round ${round}</h3>
-      <label class="dpsel wide">Drop <select id="drop"><option value="">Choose the player to drop…</option>${drops.map((p) => opt(p.id, ` · Rd ${p.round}`)).join("")}</select></label>
-      <label class="dpsel wide">Pick <select id="pick"><option value="">Choose the player to pick…</option>${picks.map((p) => opt(p.id, p.where === "bench" ? " · own bench" : p.where === "pool" ? "" : ` · ${p.where}`)).join("")}</select></label>
+      <div class="dpcols"><label class="dpsel wide">Drop <select id="drop" size="8">${drops.map((p) => opt(p.id, ` · Rd ${p.round}`)).join("")}</select></label>
+      <label class="dpsel wide">Pick <input type="search" id="find" placeholder="Type part of a name…" autocomplete="off"${picks.length > 8 ? "" : " hidden"}>
+        <select id="pick" size="8" aria-label="Pick">${pickOpts("")}</select></label></div>
       <div id="why" class="dpwhy"></div>
       <div class="dprow"><button id="enter" class="primary" disabled>Enter choice</button><button id="pass">${esc(owner)} passes</button></div>${tools}</div>`;
     const entry = () => ({ round, owner, drop: Number($("#drop").value), pick: Number($("#pick").value) });
@@ -149,6 +157,7 @@ function drawOrg() {
       $("#enter").disabled = !ready || !!why;
     };
     $("#drop").onchange = $("#pick").onchange = vet;
+    $("#find").oninput = () => { $("#pick").innerHTML = pickOpts($("#find").value); vet(); };
     $("#enter").onclick = async () => {
       const e = entry();
       if (!confirm(`${owner} drops ${state.stat(e.drop).name} and picks ${state.stat(e.pick).name}?`)) return;
@@ -185,8 +194,20 @@ function drawNone(halfway) {
   if ($("#asof") && halfway) $("#asof").value = halfway;
 }
 
+// A pop-up on every screen that was following when the last choice went in.
+function announceEnd() {
+  const top = state.standings[0];
+  const me = state.standings.find((s) => s.owner === localStorage.getItem("dpOwner"));
+  $("#overtext").innerHTML = `<p>All ${ROUNDS} rounds are done. <b>${esc(top.owner)}</b> leads with <b>${top.tp}</b> points.</p>
+    ${me ? `<p>${esc(me.owner)}: ${me.start} → <b>${me.tp}</b> points (${signed(me.tp - me.start)}), place ${state.standings.indexOf(me) + 1} of ${state.standings.length}.</p>` : ""}`;
+  if (!$("#over").open) $("#over").showModal();
+}
+
+let wasLive = null; // id of the event this page has seen with a choice still to come
 function draw() {
   state = replay(start, log.entries);
+  if (state.turn) wasLive = start.id;
+  else if (!frozen && wasLive === start.id) { wasLive = null; setTimeout(announceEnd); }
   $("#sub").textContent = `Stats as of ${fmtDate(start.asOf)}`;
   drawStatus();
   drawOrg();
