@@ -514,6 +514,7 @@ img.logo[data-team] { cursor: pointer; }
 .dporgc { border: 2px solid var(--accent); }
 .dporgc h3 { margin: 0; padding: 14px 16px 0; }
 .dporgc p { margin: 8px 16px; color: var(--muted); }
+.dporgc a { color: var(--accent); }
 .dprow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 16px 14px; }
 .dprow + .dprow { padding-top: 0; }
 .dpwhy { margin: 0 16px; min-height: 1.4em; font-weight: 600; }
